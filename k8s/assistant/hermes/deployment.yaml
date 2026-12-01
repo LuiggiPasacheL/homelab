@@ -19,17 +19,20 @@ spec:
     spec:
       enableServiceLinks: false
       # ServiceAccount defined in serviceaccount.yaml. Permissions come from
-      # clusterrolebinding.yaml (read-only, cluster-wide) plus rolebinding.yaml
-      # (write access, namespace "assistant" only). Apply the RBAC files BEFORE
-      # this Deployment, otherwise the pod starts with a SA that does not exist
-      # yet and stays pending.
+      # clusterrolebinding.yaml, which binds the read-only ClusterRole declared in
+      # k8s/rbac/cluster-readonly.yaml (cluster-wide, no secrets). Write access in
+      # namespace "assistant" is intentionally NOT granted for now: add a Role +
+      # RoleBinding here if that ever changes. Apply the RBAC files BEFORE this
+      # Deployment, otherwise the pod starts with a SA that does not exist yet and
+      # stays pending.
       serviceAccountName: hermes
-      # Copies the kubectl binary out of the official image into a shared
-      # emptyDir so the main container can run it without being rebuilt, and
-      # writes an in-cluster kubeconfig next to it. Files live for the
-      # lifetime of the pod and are recreated on every restart.
-      # Keep the image tag within one minor version of the cluster (kubectl
-      # skew policy).
+      # Downloads the pinned kubectl release from dl.k8s.io into a shared emptyDir
+      # so the main container can run it without being rebuilt, and writes an
+      # in-cluster kubeconfig next to it (tokenFile, so it survives ServiceAccount
+      # token rotation). Files live for the lifetime of the pod and are recreated
+      # on every restart.
+      # VERSION must stay within one minor of the cluster version (kubectl skew
+      # policy); check the node with `kubectl version`.
       initContainers:
       - name: install-kubectl
         image: alpine:3.22
