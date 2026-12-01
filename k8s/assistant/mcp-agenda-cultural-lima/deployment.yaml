@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-agenda-cultural-lima
+  namespace: assistant
+  labels:
+    app.kubernetes.io/name: mcp-agenda-cultural-lima
+    app.kubernetes.io/component: mcp-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mcp-agenda-cultural-lima
+  template:
+    metadata:
+      labels:
+        app: mcp-agenda-cultural-lima
+    spec:
+      containers:
+      - name: mcp-server
+        image: luiggip/mcp-agenda-cultural-lima:latest
+        imagePullPolicy: Always
+        env:
+        - name: AGENDA_URL
+          value: "https://heptagrama.com/agenda-cultural-lima.htm"
+        - name: TRANSPORT
+          value: "http"
+        - name: PORT
+          value: "8080"
+        ports:
+        - containerPort: 8080
+          name: sse-http
+        resources:
+          requests:
+            cpu: "50m"
+            memory: "64Mi"
+          limits:
+            cpu: "250m"
+            memory: "256Mi"
+        # readinessProbe:
+        #   tcpSocket:
+        #     port: 8080
+        #   initialDelaySeconds: 5
+        #   periodSeconds: 10
+        # livenessProbe:
+        #   httpGet:
+        #     path: /sse
+        #     port: 8080
+        #   initialDelaySeconds: 10
+        #   periodSeconds: 15

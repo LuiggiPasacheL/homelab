@@ -1,0 +1,16 @@
+# ==========================================
+# Persistent Volume Claim
+# ==========================================
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: actual-data-pvc
+  namespace: budget
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: manual-ssd
+  resources:
+    requests:
+      storage: 5Gi
+  volumeName: actual-data-pv

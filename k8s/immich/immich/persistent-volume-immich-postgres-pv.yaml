@@ -1,0 +1,16 @@
+# -------------------------------------------------------------------
+# Persistent Volumes (Pointing to your formatted secondary disk)
+# -------------------------------------------------------------------
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: immich-postgres-pv
+spec:
+  capacity:
+    storage: 20Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: manual-ssd
+  hostPath:
+    path: /var/lib/immich-postgres

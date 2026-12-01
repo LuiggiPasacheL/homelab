@@ -1,0 +1,13 @@
+# Single-instance Sure installation for k3s; create sure-secrets first.
+# local-path is node-local: arrange external backups before using real data.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sure-app-storage
+  namespace: budget
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 5Gi

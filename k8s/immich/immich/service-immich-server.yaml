@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: immich-server
+  namespace: immich
+spec:
+  type: NodePort
+  ports:
+    - port: 2283
+      targetPort: 2283
+      nodePort: 32283
+  selector:
+    app: immich-server

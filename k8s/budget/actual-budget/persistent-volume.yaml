@@ -1,0 +1,16 @@
+# ==========================================
+# Persistent Volume (Root SSD HostPath)
+# ==========================================
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: actual-data-pv
+spec:
+  capacity:
+    storage: 5Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: manual-ssd
+  hostPath:
+    path: /var/lib/actual-data

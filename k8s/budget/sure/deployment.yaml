@@ -1,0 +1,106 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sure
+  namespace: budget
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: sure
+  template:
+    metadata:
+      labels:
+        app: sure
+    spec:
+      securityContext:
+        fsGroup: 1000
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: web
+          image: ghcr.io/we-promise/sure:stable
+          ports:
+            - name: http
+              containerPort: 3000
+          env: &sure-env
+            - name: SELF_HOSTED
+              value: "true"
+            - name: RAILS_FORCE_SSL
+              value: "false"
+            - name: RAILS_ASSUME_SSL
+              value: "false"
+            # Tipo de cambio (y precios de valores). Sin un proveedor configurado
+            # la app convierte los saldos en moneda extranjera 1:1.
+            # yahoo_finance no necesita API key.
+            - name: EXCHANGE_RATE_PROVIDER
+              value: "yahoo_finance"
+            - name: SECURITIES_PROVIDER
+              value: "yahoo_finance"
+            # Alternativa Twelve Data (proveedor por defecto de la app). Requiere
+            # API key: descomenta este bloque y agrega la clave TWELVE_DATA_API_KEY
+            # al Secret 'sure-secrets' (solo en el Secret, nunca en este archivo).
+            # OJO: no guardes la API key aquí.
+            #- name: EXCHANGE_RATE_PROVIDER
+            #  value: "twelve_data"
+            #- name: SECURITIES_PROVIDER
+            #  value: "twelve_data"
+            #- name: TWELVE_DATA_API_KEY
+            #  valueFrom:
+            #    secretKeyRef:
+            #      name: sure-secrets
+            #      key: TWELVE_DATA_API_KEY
+            #      optional: true
+            - name: POSTGRES_USER
+              value: sure
+            - name: POSTGRES_DB
+              value: sure
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: sure-secrets
+                  key: POSTGRES_PASSWORD
+            - name: SECRET_KEY_BASE
+              valueFrom:
+                secretKeyRef:
+                  name: sure-secrets
+                  key: SECRET_KEY_BASE
+            - name: DB_HOST
+              value: postgres.databases.svc
+            - name: DB_PORT
+              value: "5432"
+            - name: REDIS_URL
+              value: redis://redis.databases.svc:6379/1
+            - name: ASSISTANT_TYPE
+              value: "mcp_only"
+            - name: MCP_USER_EMAIL
+              value: "luiggi.pasache.lopera@gmail.com"
+            - name: MCP_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: sure-secrets
+                  key: MCP_API_TOKEN
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          volumeMounts:
+            - name: app-storage
+              mountPath: /rails/storage
+        - name: worker
+          image: ghcr.io/we-promise/sure:stable
+          args: ["bundle", "exec", "sidekiq"]
+          env: *sure-env
+          volumeMounts:
+            - name: app-storage
+              mountPath: /rails/storage
+      volumes:
+        - name: app-storage
+          persistentVolumeClaim:
+            claimName: sure-app-storage
