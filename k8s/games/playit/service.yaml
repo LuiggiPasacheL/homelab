@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: playit-agent
+  namespace: games
+  labels:
+    app: playit-agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: playit-agent
+  template:
+    metadata:
+      labels:
+        app: playit-agent
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+      - name: playit
+        image: ghcr.io/playit-cloud/playit-agent:1.0
+        env:
+        - name: SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: playit-secret
+              key: SECRET_KEY

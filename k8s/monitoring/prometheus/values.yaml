@@ -1,0 +1,23 @@
+
+prometheus:
+  prometheusSpec:
+    retention: 15d
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: 1000m
+        memory: 2Gi
+
+grafana:
+  service:
+    type: NodePort
+    nodePort: 30080
+
+  persistence:
+    enabled: true
+    size: 5Gi
+
+nodeExporter:
+  enabled: true

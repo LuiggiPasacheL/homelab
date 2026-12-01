@@ -1,0 +1,10 @@
+hostNetwork: true
+dnsPolicy: ClusterFirstWithHostNet
+
+persistence:
+  enabled: true
+  storageClass: "local-path" # k3s ya incluye local-path por defecto
+  size: 10Gi
+
+service:
+  type: ClusterIP

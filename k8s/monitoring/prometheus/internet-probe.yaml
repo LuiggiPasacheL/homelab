@@ -1,0 +1,22 @@
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: internet-connectivity
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  jobName: internet-connectivity
+  interval: 30s
+
+  prober:
+    url: blackbox-exporter-prometheus-blackbox-exporter.monitoring.svc:9115
+
+  module: icmp
+
+  targets:
+    staticConfig:
+      static:
+        - 192.168.18.1
+        - 1.1.1.1
+        - 8.8.8.8

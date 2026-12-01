@@ -1,0 +1,97 @@
+# ==========================================
+# Persistent Volume (Root SSD HostPath)
+# ==========================================
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: actual-data-pv
+spec:
+  capacity:
+    storage: 5Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: manual-ssd
+  hostPath:
+    path: /var/lib/actual-data
+---
+# ==========================================
+# Persistent Volume Claim
+# ==========================================
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: actual-data-pvc
+  namespace: budget
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: manual-ssd
+  resources:
+    requests:
+      storage: 5Gi
+  volumeName: actual-data-pv
+---
+# ==========================================
+# Deployment
+# ==========================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: actual-server
+  namespace: budget
+  labels:
+    app: actual-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: actual-server
+  template:
+    metadata:
+      labels:
+        app: actual-server
+    spec:
+      containers:
+        - name: actual-server
+          image: actualbudget/actual-server:latest
+          ports:
+            - containerPort: 5006
+              name: http
+          env:
+            - name: ACTUAL_LOGIN_METHOD
+              value: "password"
+            - name: ACTUAL_ALLOWED_LOGIN_METHODS
+              value: "password"
+          volumeMounts:
+            - name: actual-data
+              mountPath: /data
+          resources:
+            limits:
+              cpu: 300m
+              memory: 256Mi
+            requests:
+              cpu: 50m
+              memory: 64Mi
+      volumes:
+        - name: actual-data
+          persistentVolumeClaim:
+            claimName: actual-data-pvc
+---
+# ==========================================
+# Service
+# ==========================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: actual-service
+  namespace: budget
+spec:
+  type: ClusterIP
+  ports:
+    - port: 5006
+      targetPort: 5006
+      protocol: TCP
+      name: http
+  selector:
+    app: actual-server

@@ -1,0 +1,132 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hermes
+  namespace: assistant
+  labels:
+    app: hermes
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: hermes
+  template:
+    metadata:
+      labels:
+        app: hermes
+    spec:
+      enableServiceLinks: false
+      # ServiceAccount defined in serviceaccount.yaml. Permissions come from
+      # clusterrolebinding.yaml (read-only, cluster-wide) plus rolebinding.yaml
+      # (write access, namespace "assistant" only). Apply the RBAC files BEFORE
+      # this Deployment, otherwise the pod starts with a SA that does not exist
+      # yet and stays pending.
+      serviceAccountName: hermes
+      # Copies the kubectl binary out of the official image into a shared
+      # emptyDir so the main container can run it without being rebuilt, and
+      # writes an in-cluster kubeconfig next to it. Files live for the
+      # lifetime of the pod and are recreated on every restart.
+      # Keep the image tag within one minor version of the cluster (kubectl
+      # skew policy).
+      initContainers:
+      - name: install-kubectl
+        image: alpine:3.22
+        command:
+          - /bin/sh
+          - -c
+          - |
+            set -eu
+
+            VERSION="v1.36.2"
+            ARCH="amd64"
+
+            mkdir -p /opt/kubectl/bin
+            cd /opt/kubectl/bin
+
+            URL="https://dl.k8s.io/release/${VERSION}/bin/linux/${ARCH}"
+
+            wget -O kubectl "${URL}/kubectl"
+            wget -O kubectl.sha256 "${URL}/kubectl.sha256"
+
+            echo "$(cat kubectl.sha256)  kubectl" | sha256sum -c -
+
+            chmod 0755 kubectl
+            rm kubectl.sha256
+
+            SA=/var/run/secrets/kubernetes.io/serviceaccount
+
+            cat > /opt/kubectl/kubeconfig <<EOF
+            apiVersion: v1
+            kind: Config
+            clusters:
+            - name: in-cluster
+              cluster:
+                server: https://kubernetes.default.svc
+                certificate-authority: ${SA}/ca.crt
+            contexts:
+            - name: in-cluster
+              context:
+                cluster: in-cluster
+                user: hermes-sa
+            current-context: in-cluster
+            users:
+            - name: hermes-sa
+              user:
+                tokenFile: ${SA}/token
+            EOF
+
+            chmod 0644 /opt/kubectl/kubeconfig
+        volumeMounts:
+          - name: kubectl-bin
+            mountPath: /opt/kubectl
+      containers:
+      - name: hermes
+        image: nousresearch/hermes-agent:latest
+        args: ["gateway", "run"]
+        env:
+          - name: HERMES_DASHBOARD
+            value: "1"
+          - name: HERMES_UID
+            value: "10000"
+          - name: HERMES_GID
+            value: "1002"
+          - name: TERMINAL_ENV
+            value: "local"
+          # Points kubectl at the kubeconfig written by the init container.
+          - name: KUBECONFIG
+            value: "/opt/kubectl/kubeconfig"
+          - name: GIT_AUTHOR_NAME
+            value: "Hermes Agent"
+          - name: GIT_AUTHOR_EMAIL
+            value: "hermes@localhost"
+          - name: GIT_COMMITTER_NAME
+            value: "Hermes Agent"
+          - name: GIT_COMMITTER_EMAIL
+            value: "hermes@localhost"
+          - name: HERMES_WRITE_SAFE_ROOT
+            value: "/opt/data:/workspace"
+        volumeMounts:
+          - name: hermes-data
+            mountPath: /opt/data
+          - name: workspace
+            mountPath: /workspace
+            readOnly: false
+          - name: kubectl-bin
+            mountPath: /opt/kubectl
+            readOnly: true
+          - name: kubectl-bin
+            mountPath: /usr/local/bin/kubectl
+            subPath: bin/kubectl
+            readOnly: true
+      volumes:
+        - name: hermes-data
+          persistentVolumeClaim:
+            claimName: hermes-pvc
+        - name: workspace
+          hostPath:
+            path: /home/luiggi/Workspace
+            type: Directory
+        - name: kubectl-bin
+          emptyDir: {}

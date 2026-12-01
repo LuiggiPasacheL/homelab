@@ -1,0 +1,135 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: openclaw-pv
+  labels:
+    type: local
+spec:
+  storageClassName: manual-ssd
+  capacity:
+    storage: 10Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  hostPath:
+    path: "/var/lib/openclaw-data"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: openclaw-pvc
+  namespace: assistant
+spec:
+  storageClassName: manual-ssd
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openclaw
+  namespace: assistant
+  labels:
+    app: openclaw
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: openclaw
+  template:
+    metadata:
+      labels:
+        app: openclaw
+    spec:
+      dnsPolicy: "ClusterFirst"
+      dnsConfig:
+        nameservers:
+          - 8.8.8.8
+          - 1.1.1.1
+      initContainers:
+        - name: fix-permissions
+          image: busybox:latest
+          command: ["sh", "-c", "chown -R 1000:1000 /home/node/.openclaw"]
+          securityContext:
+            runAsUser: 0
+          volumeMounts:
+            - name: openclaw
+              mountPath: "/home/node/.openclaw"
+      containers:
+        - name: openclaw
+          image: openclaw/openclaw:latest
+          command: ["node", "dist/index.js", "gateway"]
+          args:
+            - "--bind"
+            - "lan"
+            - "--port"
+            - "18789"
+            - "--allow-unconfigured"
+          ports:
+            - containerPort: 18789
+              name: gateway
+          env:
+            - name: HOME
+              value: "/home/node"
+            - name: OPENCLAW_HOME
+              value: "/home/node"
+            - name: OPENCLAW_STATE_DIR
+              value: "/home/node/.openclaw"
+            - name: OPENCLAW_CONFIG_PATH
+              value: "/home/node/.openclaw/openclaw.json"
+            - name: OPENCLAW_CONFIG_DIR
+              value: "/home/node/.openclaw"
+            - name: OPENCLAW_WORKSPACE_DIR
+              value: "/home/node/.openclaw/workspace"
+            - name: LLM_PROVIDER
+              value: "gemini"
+            - name: GEMINI_MODEL
+              value: "gemini-1.5-flash"
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: gemini-secret
+                  key: GEMINI_API_KEY
+            - name: OPENCLAW_GATEWAY_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: openclaw-secret
+                  key: OPENCLAW_GATEWAY_TOKEN
+            - name: OPENCLAW_CONTROL_UI_ALLOW_INSECURE_AUTH
+              value: "true"
+          volumeMounts:
+            - name: openclaw
+              mountPath: "/home/node/.openclaw"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 18789
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 18789
+            initialDelaySeconds: 20
+            periodSeconds: 30
+      volumes:
+        - name: openclaw
+          persistentVolumeClaim:
+            claimName: openclaw-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openclaw-service
+  namespace: assistant
+spec:
+  type: ClusterIP
+  selector:
+    app: openclaw
+  ports:
+    - name: gateway
+      port: 18789
+      targetPort: 18789
