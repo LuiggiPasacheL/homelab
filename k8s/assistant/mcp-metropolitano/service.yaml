@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-metrolima
+  namespace: assistant
+  labels:
+    app.kubernetes.io/name: mcp-metrolima
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: mcp-metrolima
+  ports:
+    - name: mcp-http
+      port: 8080
+      targetPort: mcp-http

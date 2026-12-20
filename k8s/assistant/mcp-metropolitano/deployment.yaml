@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-metrolima
+  namespace: assistant
+  labels:
+    app.kubernetes.io/name: mcp-metrolima
+    app.kubernetes.io/component: mcp-server
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-metrolima
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mcp-metrolima
+        app.kubernetes.io/component: mcp-server
+    spec:
+      nodeSelector:
+        kubernetes.io/os: linux
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: mcp-server
+          image: docker.io/luiggip/metrolima-mcp:main-0.1.5
+          command: ["/opt/venv/bin/python", "-c"]
+          args:
+            - |
+              from mcp.server.transport_security import TransportSecuritySettings
+              from metrolima_mcp.server import mcp
+
+              hosts = [
+                  "mcp-metrolima:8080",
+                  "mcp-metrolima.assistant:8080",
+                  "mcp-metrolima.assistant.svc:8080",
+                  "mcp-metrolima.assistant.svc.cluster.local:8080",
+                  "localhost:*", "127.0.0.1:*",
+              ]
+              mcp.run(
+                  transport="streamable-http", host="0.0.0.0", port=8080,
+                  stateless_http=True,
+                  transport_security=TransportSecuritySettings(
+                      allowed_hosts=hosts,
+                      allowed_origins=[f"http://{host}" for host in hosts],
+                  ),
+              )
+          ports:
+            - name: mcp-http
+              containerPort: 8080
+          readinessProbe:
+            tcpSocket:
+              port: mcp-http
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: mcp-metrolima-data
