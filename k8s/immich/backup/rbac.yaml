@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: immich-monthly-backup
+  namespace: immich
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: immich-monthly-backup
+  namespace: immich
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["immich-server"]
+    verbs: ["get"]
+
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    resourceNames: ["immich-server"]
+    verbs: ["get", "update", "patch"]
+
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: immich-monthly-backup
+  namespace: immich
+subjects:
+  - kind: ServiceAccount
+    name: immich-monthly-backup
+    namespace: immich
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: immich-monthly-backup

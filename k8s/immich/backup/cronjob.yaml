@@ -1,0 +1,122 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: immich-monthly-backup
+  namespace: immich
+  labels:
+    app: immich-monthly-backup
+spec:
+  schedule: "30 8 1 * *"
+  timeZone: "Etc/UTC"
+  suspend: false
+
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 604800
+
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+
+      template:
+        metadata:
+          labels:
+            app: immich-monthly-backup
+
+        spec:
+          serviceAccountName: immich-monthly-backup
+          restartPolicy: Never
+          terminationGracePeriodSeconds: 240
+
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+
+          containers:
+            - name: backup
+              image: docker.io/library/immich-local-backup:v1
+              imagePullPolicy: Never
+
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+
+              env:
+                - name: HOME
+                  value: /tmp
+
+                - name: MODE
+                  value: trial
+
+                - name: AWS_DEFAULT_REGION
+                  value: auto
+
+                - name: RESTIC_PASSWORD_FILE
+                  value: /secrets/restic-password
+
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: immich-monthly-restic
+                      key: AWS_ACCESS_KEY_ID
+
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: immich-monthly-restic
+                      key: AWS_SECRET_ACCESS_KEY
+
+                - name: RESTIC_REPOSITORY
+                  valueFrom:
+                    secretKeyRef:
+                      name: immich-monthly-restic
+                      key: RESTIC_REPOSITORY
+
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+
+              volumeMounts:
+                - name: library
+                  mountPath: /mnt/storage/immich
+                  readOnly: true
+
+                - name: script
+                  mountPath: /scripts
+                  readOnly: true
+
+                - name: restic-password
+                  mountPath: /secrets
+                  readOnly: true
+
+                - name: tmp
+                  mountPath: /tmp
+
+          volumes:
+            - name: library
+              persistentVolumeClaim:
+                claimName: immich-library-pvc
+                readOnly: true
+
+            - name: script
+              configMap:
+                name: immich-monthly-script
+
+            - name: restic-password
+              secret:
+                secretName: immich-monthly-restic
+                items:
+                  - key: RESTIC_PASSWORD
+                    path: restic-password
+
+            - name: tmp
+              emptyDir: {}
